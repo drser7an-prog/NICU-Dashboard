@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NICU Dashboard">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#5B45D6">
+<meta name="robots" content="noindex, nofollow">
+<title>NICU Dashboard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+html,body{margin:0;height:100%;background:#F3F6F8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:#1C1A3D}
+#ld{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center}
+#ld img{width:96px;height:96px;border-radius:24px;box-shadow:0 6px 20px rgba(91,69,214,.25)}
+#ld b{font-size:18px}
+#ld .s{font-size:14px;color:#5B6B78;max-width:360px;line-height:1.5}
+#ld button{border:0;border-radius:12px;padding:12px 20px;background:#5B45D6;color:#fff;font-size:15px;font-weight:700}
+.sp{width:28px;height:28px;border:3px solid #E3DCFD;border-top-color:#5B45D6;border-radius:50%;animation:r 0.8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="ld"><img src="icon-192.png" alt="NEOS logo"><b>NICU Dashboard</b><div class="sp"></div><div class="s">Opening the dashboard…</div></div>
+<script>
+/* NICU Dashboard – MCH-HB NICU website (GitHub Pages), installable on iPhone, Android and desktop.
+ * This page holds no patient data and no dashboard code. It downloads the dashboard screens from the
+ * Apps Script server once (getAppUi), keeps them on the device and starts them straight away next time.
+ * All data stays in the Google Sheet and goes through the server's doPost, which checks every sign-in.
+ * Server link: the developer changes it in the dashboard's Settings → Server link. The old server then
+ * tells every device the new link (getAppUi → link) and the device keeps it here (nicu_api). */
+var API_DEFAULT = 'https://script.google.com/macros/s/AKfycbxrsEZtXcB9sPGM_oNBNOr0tu5MBW7yYEAq4vEQ3Nczu118G9x4yJ__klRqL1EsoR9c/exec';
+var API_OK = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,200}\/exec$/;
+var API = API_DEFAULT;
+try { var kept = localStorage.getItem('nicu_api'); if (kept && API_OK.test(kept)) API = kept; } catch (e) { }
+(function () {
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) { } }
+  // keeps the website installable after the dashboard screens replace this page
+  var HEAD = '<title>NICU Dashboard</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">' +
+    '<link rel="icon" type="image/png" href="icon-192.png"><meta name="theme-color" content="#5B45D6"><meta name="mobile-web-app-capable" content="yes">' +
+    '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="NICU Dashboard"><meta name="robots" content="noindex, nofollow">';
+  function start(html, v) {
+    var inj = HEAD + '<script>window.NICU_WEB={api:' + JSON.stringify(API) + ',v:' + JSON.stringify(v || '') + '};<\/script>';
+    html = /<head>/i.test(html) ? html.replace(/<head>/i, '<head>' + inj) : inj + html;
+    document.open(); document.write(html); document.close();
+  }
+  function fail(msg) {
+    var ld = document.getElementById('ld');
+    ld.innerHTML = '<img src="icon-192.png" alt="NEOS logo"><b>Can’t reach the dashboard server</b><div class="s">' + msg +
+      '</div><button type="button" onclick="location.reload()">Try again</button>';
+  }
+  var html = null, v = '';
+  try { html = localStorage.getItem('nicu_ui_html'); v = localStorage.getItem('nicu_ui_v') || ''; } catch (e) { }
+  if (html && html.length > 10000) {   // replace the page only after it has finished loading, so nothing of this page is left
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { start(html, v); }); else start(html, v);
+    return;
+  }
+  function get(moves) {
+    fetch(API, { method: 'POST', body: JSON.stringify({ fn: 'getAppUi', args: [''] }), redirect: 'follow', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok || !j.r) throw new Error((j && j.e) || 'No answer');
+        if (j.r.link && API_OK.test(j.r.link) && j.r.link !== API && moves < 2) {   // the dashboard has moved
+          API = j.r.link; try { localStorage.setItem('nicu_api', API); } catch (e) { }
+          return get(moves + 1);
+        }
+        if (!j.r.html) throw new Error('No screens received');
+        try { localStorage.setItem('nicu_ui_html', j.r.html); localStorage.setItem('nicu_ui_v', j.r.v); } catch (e) { }
+        start(j.r.html, j.r.v);
+      })
+      .catch(function (e) { fail('Check the internet connection, then try again. (' + String(e && e.message || e).slice(0, 120) + ')'); });
+  }
+  get(0);
+})();
+</script>
+</body>
+</html>
